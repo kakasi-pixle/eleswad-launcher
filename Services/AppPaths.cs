@@ -8,6 +8,7 @@ public static class AppPaths
 
     public static string GamePath => Path.Combine(Root, "game");
     public static string SettingsFile => Path.Combine(Root, "settings.json");
+    public static string AccountsFile => Path.Combine(Root, "accounts.json");
 
     public static void EnsureCreated()
     {

@@ -6,11 +6,10 @@ A lightweight Windows Minecraft: Java Edition launcher built with C# / WPF and C
 
 This is a single-game launcher. It does not create multiple instances or multi-window sessions.
 
-- Offline player name configured in Settings.
-- A local offline session is used for the player name.
+- Official Microsoft sign-in for Minecraft: Java Edition accounts.
 - Vanilla and Fabric version selection.
 - Fabric 1.21.11 is placed first and recommended when Fabric reports it as supported.
-- RAM can be entered from 540 to 8192 MB.
+- RAM from 540 to 8192 MB, configurable in Settings.
 - Optional Java processor-count limit; 0 means automatic.
 - Optional low-graphics and hidden-chat settings; disabled by default.
 - A single game directory with mods, config, saves, backups, versions, libraries, assets, downloads, data, logs, crash reports, resource packs and the server resource-pack cache.
@@ -19,9 +18,9 @@ This is a single-game launcher. It does not create multiple instances or multi-w
 - Reuses downloaded game files and the game's server resource-pack cache.
 - Standalone Windows x64 publish through GitHub Actions.
 
-## Offline account limitations
+## Authentication
 
-The offline name is not a verified Minecraft identity. It is intended for single-player and servers configured to allow offline-mode sessions. It cannot authenticate to online-mode servers or Minecraft Realms. It does not impersonate a verified account or bypass server authentication.
+This launcher uses official Microsoft authentication. The signed-in account must own Minecraft: Java Edition. It does not implement fake/cracked identities or bypass account ownership. Online-mode servers and Minecraft Realms require a verified account.
 
 ## Performance notes
 

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net.Http;
 using CmlLib.Core;
 using CmlLib.Core.Auth;
+using CmlLib.Core.Auth.Microsoft;
 using CmlLib.Core.ModLoaders.FabricMC;
 using CmlLib.Core.ProcessBuilder;
 
@@ -9,6 +10,16 @@ namespace EleswadLauncher.Services;
 
 public sealed class MinecraftService
 {
+    public async Task<MSession> SignInAsync()
+    {
+        AppPaths.EnsureCreated();
+        var handler = new JELoginHandlerBuilder()
+            .WithAccountManager(AppPaths.AccountsFile)
+            .Build();
+
+        return await handler.Authenticate();
+    }
+
     public async Task<IReadOnlyList<string>> GetAvailableVersionsAsync(string loader)
     {
         if (string.Equals(loader, "Fabric", StringComparison.OrdinalIgnoreCase))
@@ -68,9 +79,9 @@ public sealed class MinecraftService
 
     public async Task<Process> LaunchAsync(
         string installedVersionId,
-        string playerName,
         int ramMb,
-        int cpuThreads)
+        int cpuThreads,
+        MSession session)
     {
         if (string.IsNullOrWhiteSpace(installedVersionId))
             throw new InvalidOperationException("Install the selected game version first.");
@@ -85,7 +96,7 @@ public sealed class MinecraftService
 
         var options = new MLaunchOption
         {
-            Session = MSession.CreateOfflineSession(playerName),
+            Session = session,
             MaximumRamMb = ramMb,
             MinimumRamMb = Math.Min(540, ramMb),
             ExtraJvmArguments = extraArguments

@@ -1,7 +1,7 @@
 using System.Diagnostics;
-using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using CmlLib.Core.Auth;
 using EleswadLauncher.Models;
 using EleswadLauncher.Services;
 
@@ -12,6 +12,7 @@ public partial class MainWindow : Window
     private readonly SettingsStore _settingsStore = new();
     private readonly MinecraftService _minecraft = new();
     private LauncherSettings _settings = new();
+    private MSession? _session;
     private bool _isBusy;
     private bool _loadingVersions;
 
@@ -21,31 +22,52 @@ public partial class MainWindow : Window
         AppPaths.EnsureCreated();
 
         _settings = _settingsStore.Load();
-        PlayerNameText.Text = _settings.PlayerName;
         VersionBox.Text = _settings.MinecraftVersion;
         LoaderBox.SelectedIndex = string.Equals(_settings.Loader, "Fabric", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
-        RamTextBox.Text = _settings.RamMb.ToString();
-        CpuThreadsBox.Text = _settings.CpuThreads.ToString();
-        LowGraphicsCheckBox.IsChecked = _settings.LowGraphics;
-        HideChatCheckBox.IsChecked = _settings.HideChat;
         GamePathText.Text = AppPaths.GamePath;
 
         Log("Eleswad Launcher ready.");
         Log("One game folder is used. Worlds, mods, configs, versions and cached files are stored locally.");
-        Log("Offline name: single-player and offline-mode servers only.");
+        Log("Sign in with a Microsoft account that owns Minecraft: Java Edition to play.");
         _ = LoadAvailableVersionsAsync();
+    }
+
+    private async void SignIn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isBusy)
+            return;
+
+        SetBusy(true, "Opening Microsoft sign-in...");
+        try
+        {
+            _session = await _minecraft.SignInAsync();
+            AccountNameText.Text = _session.Username;
+            SignInButton.Content = "Connected";
+            Log($"Signed in as {_session.Username}.");
+            SetStatus("Signed in");
+        }
+        catch (Exception ex)
+        {
+            ShowError("Microsoft sign-in failed", ex);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
     }
 
     private void Settings_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new SettingsWindow(_settings.PlayerName) { Owner = this };
+        var dialog = new SettingsWindow(_settings) { Owner = this };
         if (dialog.ShowDialog() != true)
             return;
 
-        _settings.PlayerName = dialog.PlayerName;
+        _settings.RamMb = dialog.Settings.RamMb;
+        _settings.CpuThreads = dialog.Settings.CpuThreads;
+        _settings.LowGraphics = dialog.Settings.LowGraphics;
+        _settings.HideChat = dialog.Settings.HideChat;
         _settingsStore.Save(_settings);
-        PlayerNameText.Text = _settings.PlayerName;
-        Log($"Offline player name saved: {_settings.PlayerName}");
+        Log("Launcher settings saved.");
     }
 
     private async void LoaderBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -104,7 +126,7 @@ public partial class MainWindow : Window
 
         try
         {
-            SaveCurrentSettings();
+            SaveCurrentProfile();
             SetBusy(true, "Installing selected version...");
 
             var progress = new Progress<string>(message =>
@@ -140,18 +162,29 @@ public partial class MainWindow : Window
         if (_isBusy)
             return;
 
+        if (_session is null)
+        {
+            MessageBox.Show("Sign in with a Microsoft account that owns Minecraft: Java Edition first.",
+                "Sign in required", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
         try
         {
-            SaveCurrentSettings();
-
-            if (!Regex.IsMatch(_settings.PlayerName, "^[A-Za-z0-9_]{3,16}$"))
-                throw new InvalidOperationException("Set a player name from 3 to 16 English letters, numbers, or underscores in Settings.");
+            SaveCurrentProfile();
 
             if (string.IsNullOrWhiteSpace(_settings.InstalledVersionId))
                 throw new InvalidOperationException("Click Install / Update before entering the game.");
 
             if (!string.Equals(_settings.InstalledLoader, _settings.Loader, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("The selected loader changed. Click Install / Update before entering the game.");
+
+            if (!string.Equals(_settings.MinecraftVersion,
+                    _settings.InstalledVersionId.Split('-')[0], StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(_settings.MinecraftVersion, _settings.InstalledVersionId, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("The selected game version changed. Click Install / Update before entering the game.");
+            }
 
             if (string.Equals(_settings.Loader, "Fabric", StringComparison.OrdinalIgnoreCase))
             {
@@ -182,16 +215,16 @@ public partial class MainWindow : Window
             var startedAt = DateTime.Now;
             var gameProcess = await _minecraft.LaunchAsync(
                 _settings.InstalledVersionId,
-                _settings.PlayerName,
                 _settings.RamMb,
-                _settings.CpuThreads);
+                _settings.CpuThreads,
+                _session);
 
             gameProcess.EnableRaisingEvents = true;
             gameProcess.Exited += (_, _) =>
                 Dispatcher.Invoke(() => OnGameExited(startedAt));
 
             SetStatus("Minecraft started");
-            Log($"Started {_settings.InstalledVersionId} as {_settings.PlayerName}.");
+            Log($"Started {_settings.InstalledVersionId} as {_session.Username}.");
         }
         catch (Exception ex)
         {
@@ -257,31 +290,15 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OpenMods_Click(object sender, RoutedEventArgs e)
-    {
-        OpenFolder(MinecraftService.GetModsDirectory());
-    }
+    private void OpenMods_Click(object sender, RoutedEventArgs e) => OpenFolder(MinecraftService.GetModsDirectory());
 
-    private void OpenGameFolder_Click(object sender, RoutedEventArgs e)
-    {
-        OpenFolder(AppPaths.GamePath);
-    }
+    private void OpenGameFolder_Click(object sender, RoutedEventArgs e) => OpenFolder(AppPaths.GamePath);
 
-    private void SaveCurrentSettings()
+    private void SaveCurrentProfile()
     {
         var version = VersionBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(version))
             throw new ArgumentException("Choose a Minecraft version.");
-
-        if (!int.TryParse(RamTextBox.Text.Trim(), out var ram) || ram is < 540 or > 8192)
-            throw new ArgumentOutOfRangeException(nameof(RamTextBox), "RAM must be a whole number from 540 to 8192 MB.");
-
-        if (!int.TryParse(CpuThreadsBox.Text.Trim(), out var threads) ||
-            threads < 0 || threads > Environment.ProcessorCount)
-        {
-            throw new ArgumentOutOfRangeException(nameof(CpuThreadsBox),
-                $"CPU threads must be 0 (automatic) through {Environment.ProcessorCount}.");
-        }
 
         var loader = GetSelectedLoader();
         var profileChanged =
@@ -296,10 +313,6 @@ public partial class MainWindow : Window
 
         _settings.MinecraftVersion = version;
         _settings.Loader = loader;
-        _settings.RamMb = ram;
-        _settings.CpuThreads = threads;
-        _settings.LowGraphics = LowGraphicsCheckBox.IsChecked == true;
-        _settings.HideChat = HideChatCheckBox.IsChecked == true;
         _settingsStore.Save(_settings);
     }
 
@@ -318,10 +331,9 @@ public partial class MainWindow : Window
         InstallButton.IsEnabled = !busy;
         LaunchButton.IsEnabled = !busy;
         SettingsButton.IsEnabled = !busy;
+        SignInButton.IsEnabled = !busy;
         VersionBox.IsEnabled = !busy;
         LoaderBox.IsEnabled = !busy;
-        RamTextBox.IsEnabled = !busy;
-        CpuThreadsBox.IsEnabled = !busy;
 
         if (!string.IsNullOrWhiteSpace(status))
         {
