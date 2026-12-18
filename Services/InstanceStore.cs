@@ -21,7 +21,7 @@ public sealed class InstanceStore
     public InstanceProfile Load(string name)
     {
         var folder = AppPaths.GetInstancePath(name);
-        Directory.CreateDirectory(folder);
+        AppPaths.EnsureInstanceFolders(folder);
         var file = Path.Combine(folder, "launcher-instance.json");
 
         if (!File.Exists(file))
@@ -46,7 +46,7 @@ public sealed class InstanceStore
     public void Save(InstanceProfile profile)
     {
         var folder = AppPaths.GetInstancePath(profile.Name);
-        Directory.CreateDirectory(folder);
+        AppPaths.EnsureInstanceFolders(folder);
         var file = Path.Combine(folder, "launcher-instance.json");
         File.WriteAllText(file, JsonSerializer.Serialize(profile, JsonOptions));
     }

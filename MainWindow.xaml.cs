@@ -16,6 +16,7 @@ public partial class MainWindow : Window
     private MSession? _session;
     private InstanceProfile? _activeProfile;
     private bool _isBusy;
+    private bool _loadingVersions;
 
     public MainWindow()
     {
@@ -24,7 +25,8 @@ public partial class MainWindow : Window
         InstancePicker.ItemsSource = _instances;
         LoadInstances();
         Log("Eleswad Launcher started.");
-        Log("Sign in with a Microsoft account that owns Minecraft: Java Edition to play.");
+        Log("Separate instances are stored under %AppData%\\EleswadLauncher\\instances.");
+        _ = LoadAvailableVersionsAsync();
     }
 
     private void LoadInstances()
@@ -36,7 +38,8 @@ public partial class MainWindow : Window
         if (_instances.Count == 0)
         {
             var defaultPath = AppPaths.GetInstancePath("Main");
-            Directory.CreateDirectory(defaultPath);
+            AppPaths.EnsureInstanceFolders(defaultPath);
+            _store.Save(new InstanceProfile { Name = "Main" });
             _instances.Add("Main");
         }
 
@@ -53,7 +56,10 @@ public partial class MainWindow : Window
             _activeProfile = _store.Load(name);
             VersionBox.Text = _activeProfile.MinecraftVersion;
             LoaderBox.SelectedIndex = string.Equals(_activeProfile.Loader, "Fabric", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
-            SelectRam(_activeProfile.RamMb);
+            RamTextBox.Text = _activeProfile.RamMb.ToString();
+            CpuThreadsBox.Text = _activeProfile.CpuThreads.ToString();
+            LowGraphicsCheckBox.IsChecked = _activeProfile.LowGraphics;
+            HideChatCheckBox.IsChecked = _activeProfile.HideChat;
             InstancePathText.Text = AppPaths.GetInstancePath(name);
             Log($"Selected instance: {name}");
         }
@@ -82,11 +88,12 @@ public partial class MainWindow : Window
                 return;
             }
 
-            Directory.CreateDirectory(path);
-            _store.Save(new InstanceProfile { Name = name });
+            AppPaths.EnsureInstanceFolders(path);
+            var profile = new InstanceProfile { Name = name };
+            _store.Save(profile);
             _instances.Add(name);
             InstancePicker.SelectedItem = name;
-            Log($"Created instance: {name}");
+            Log($"Created isolated instance: {name}");
         }
         catch (Exception ex)
         {
@@ -115,6 +122,50 @@ public partial class MainWindow : Window
         finally
         {
             SetBusy(false);
+        }
+    }
+
+    private async void LoaderBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_loadingVersions && IsLoaded)
+            await LoadAvailableVersionsAsync();
+    }
+
+    private async Task LoadAvailableVersionsAsync()
+    {
+        if (_loadingVersions)
+            return;
+
+        _loadingVersions = true;
+        try
+        {
+            var loader = (LoaderBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Fabric";
+            var versions = await _minecraft.GetAvailableVersionsAsync(loader);
+            var names = versions.ToList();
+
+            if (string.Equals(loader, "Fabric", StringComparison.OrdinalIgnoreCase) &&
+                !names.Contains("1.21.11", StringComparer.OrdinalIgnoreCase))
+            {
+                names.Insert(0, "1.21.11");
+                Log("Fabric metadata did not list 1.21.11; it remains editable, but install support must be confirmed by Fabric.");
+            }
+
+            VersionBox.ItemsSource = names;
+            if (_activeProfile is not null)
+                VersionBox.Text = _activeProfile.MinecraftVersion;
+            else if (names.Contains("1.21.11", StringComparer.OrdinalIgnoreCase))
+                VersionBox.Text = "1.21.11";
+
+            Log($"Loaded {names.Count} {loader} version choices.");
+        }
+        catch (Exception ex)
+        {
+            Log($"Could not refresh version list: {ex.Message}");
+            VersionBox.Text = string.IsNullOrWhiteSpace(VersionBox.Text) ? "1.21.11" : VersionBox.Text;
+        }
+        finally
+        {
+            _loadingVersions = false;
         }
     }
 
@@ -163,20 +214,48 @@ public partial class MainWindow : Window
 
         if (_session is null)
         {
-            MessageBox.Show("Sign in with Microsoft first.", "Eleswad Launcher", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show("Sign in with a Microsoft account that owns Minecraft: Java Edition first.",
+                "Eleswad Launcher", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
         try
         {
             SaveCurrentSettings();
+            var instancePath = AppPaths.GetInstancePath(_activeProfile.Name);
+
+            if (string.Equals(_activeProfile.Loader, "Fabric", StringComparison.OrdinalIgnoreCase))
+            {
+                var warnings = ModDiagnosticsService.CheckFabricMods(instancePath);
+                if (warnings.Count > 0)
+                {
+                    var message = "The following mods need attention before launch:\n\n" +
+                                  string.Join("\n", warnings.Take(12)) +
+                                  (warnings.Count > 12 ? $"\n...and {warnings.Count - 12} more." : "") +
+                                  "\n\nContinue anyway?";
+                    var answer = MessageBox.Show(message, "Mod compatibility check",
+                        MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                    if (answer != MessageBoxResult.Yes)
+                        return;
+                }
+            }
+
+            GameSettingsService.ApplyClientOptions(
+                instancePath,
+                _activeProfile.LowGraphics,
+                _activeProfile.HideChat);
+
             SetBusy(true, "Starting Minecraft...");
-            await _minecraft.LaunchAsync(
-                AppPaths.GetInstancePath(_activeProfile.Name),
+            var startedAt = DateTime.Now;
+            var gameProcess = await _minecraft.LaunchAsync(
+                instancePath,
                 _activeProfile.InstalledVersionId ?? string.Empty,
                 _activeProfile.RamMb,
+                _activeProfile.CpuThreads,
                 _session);
 
+            gameProcess.EnableRaisingEvents = true;
+            gameProcess.Exited += (_, _) => Dispatcher.Invoke(() => OnGameExited(instancePath, startedAt));
             SetStatus("Minecraft started");
             Log($"Started {_activeProfile.InstalledVersionId} from instance {_activeProfile.Name}.");
         }
@@ -187,6 +266,57 @@ public partial class MainWindow : Window
         finally
         {
             SetBusy(false);
+        }
+    }
+
+    private void OnGameExited(string instancePath, DateTime startedAt)
+    {
+        try
+        {
+            var crashFolder = Path.Combine(instancePath, "crash-reports");
+            var latest = Directory.Exists(crashFolder)
+                ? Directory.EnumerateFiles(crashFolder, "*.txt")
+                    .Select(file => new FileInfo(file))
+                    .Where(info => info.LastWriteTime >= startedAt.AddSeconds(-2))
+                    .OrderByDescending(info => info.LastWriteTime)
+                    .FirstOrDefault()
+                : null;
+
+            if (latest is not null)
+            {
+                Log($"Minecraft wrote a crash report: {latest.FullName}");
+                MessageBox.Show(
+                    $"Minecraft closed after writing a crash report.\n\n{latest.FullName}\n\nThe report can help identify a mod or another game error.",
+                    "Minecraft crash report",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+            else
+            {
+                Log("Minecraft process closed.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Log($"Could not inspect the game exit: {ex.Message}");
+        }
+    }
+
+    private void BackupWorlds_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeProfile is null)
+            return;
+
+        try
+        {
+            var archive = BackupService.BackupWorlds(AppPaths.GetInstancePath(_activeProfile.Name));
+            Log($"World backup created: {archive}");
+            MessageBox.Show($"World backup created:\n{archive}", "Backup complete",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            ShowError("Could not back up worlds", ex);
         }
     }
 
@@ -211,30 +341,27 @@ public partial class MainWindow : Window
         if (_activeProfile is null)
             return;
 
-        _activeProfile.MinecraftVersion = VersionBox.Text.Trim();
-        _activeProfile.Loader = (LoaderBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Vanilla";
-        _activeProfile.RamMb = GetSelectedRam();
-        _store.Save(_activeProfile);
-    }
+        if (!int.TryParse(RamTextBox.Text.Trim(), out var ram) || ram is < 540 or > 8192)
+            throw new ArgumentOutOfRangeException(nameof(RamTextBox), "RAM must be a whole number from 540 to 8192 MB.");
 
-    private int GetSelectedRam()
-    {
-        if (RamBox.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out var ram))
-            return ram;
-        return 2048;
-    }
-
-    private void SelectRam(int ramMb)
-    {
-        foreach (ComboBoxItem item in RamBox.Items)
+        if (!int.TryParse(CpuThreadsBox.Text.Trim(), out var threads) ||
+            threads < 0 || threads > Environment.ProcessorCount)
         {
-            if (int.TryParse(item.Tag?.ToString(), out var value) && value == ramMb)
-            {
-                RamBox.SelectedItem = item;
-                return;
-            }
+            throw new ArgumentOutOfRangeException(nameof(CpuThreadsBox),
+                $"CPU threads must be 0 (automatic) through {Environment.ProcessorCount}.");
         }
-        RamBox.SelectedIndex = 1;
+
+        var version = VersionBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(version))
+            throw new ArgumentException("Choose a Minecraft version.");
+
+        _activeProfile.MinecraftVersion = version;
+        _activeProfile.Loader = (LoaderBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Fabric";
+        _activeProfile.RamMb = ram;
+        _activeProfile.CpuThreads = threads;
+        _activeProfile.LowGraphics = LowGraphicsCheckBox.IsChecked == true;
+        _activeProfile.HideChat = HideChatCheckBox.IsChecked == true;
+        _store.Save(_activeProfile);
     }
 
     private void OpenFolder(string path)
@@ -250,6 +377,10 @@ public partial class MainWindow : Window
         LaunchButton.IsEnabled = !busy;
         SignInButton.IsEnabled = !busy;
         InstancePicker.IsEnabled = !busy;
+        VersionBox.IsEnabled = !busy;
+        LoaderBox.IsEnabled = !busy;
+        RamTextBox.IsEnabled = !busy;
+        CpuThreadsBox.IsEnabled = !busy;
         if (!string.IsNullOrWhiteSpace(status))
         {
             StatusText.Text = status;
@@ -266,17 +397,20 @@ public partial class MainWindow : Window
 
     private void Log(string message)
     {
-        Dispatcher.Invoke(() =>
+        if (!Dispatcher.CheckAccess())
         {
-            LogBox.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
-            LogBox.ScrollToEnd();
-        });
+            Dispatcher.Invoke(() => Log(message));
+            return;
+        }
+
+        LogBox.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
+        LogBox.ScrollToEnd();
     }
 
     private void ShowError(string title, Exception exception)
     {
         SetStatus("Error");
-        Log($"ERROR: {exception.Message}");
+        Log($"ERROR: {exception}");
         MessageBox.Show(
             $"{exception.Message}\n\nMore details are available in the activity log.",
             title,

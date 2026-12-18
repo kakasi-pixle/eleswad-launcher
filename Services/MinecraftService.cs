@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http;
 using CmlLib.Core;
 using CmlLib.Core.Auth;
@@ -16,8 +17,30 @@ public sealed class MinecraftService
             .WithAccountManager(AppPaths.AccountsFile)
             .Build();
 
-        // Reuses a saved Microsoft account when possible and starts the official sign-in flow when needed.
         return await handler.Authenticate();
+    }
+
+    public async Task<IReadOnlyList<string>> GetAvailableVersionsAsync(string loader)
+    {
+        if (string.Equals(loader, "Fabric", StringComparison.OrdinalIgnoreCase))
+        {
+            using var httpClient = new HttpClient();
+            var fabricInstaller = new FabricInstaller(httpClient);
+            var supported = await fabricInstaller.GetSupportedVersionNames();
+            return supported
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(name => name, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+
+        var launcher = new MinecraftLauncher();
+        var versions = await launcher.GetAllVersionsAsync();
+        return versions
+            .Select(version => version.Name)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(name => name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
     }
 
     public async Task<string> InstallAsync(
@@ -28,6 +51,7 @@ public sealed class MinecraftService
         CancellationToken cancellationToken = default)
     {
         ValidateVersion(minecraftVersion);
+        AppPaths.EnsureInstanceFolders(instancePath);
         var path = new MinecraftPath(instancePath);
         var launcher = new MinecraftLauncher(path);
 
@@ -55,29 +79,36 @@ public sealed class MinecraftService
         return minecraftVersion;
     }
 
-    public async Task LaunchAsync(
+    public async Task<Process> LaunchAsync(
         string instancePath,
         string installedVersionId,
         int ramMb,
+        int cpuThreads,
         MSession session,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(installedVersionId))
             throw new InvalidOperationException("Install the game version first.");
 
+        AppPaths.EnsureInstanceFolders(instancePath);
         var path = new MinecraftPath(instancePath);
         var launcher = new MinecraftLauncher(path);
         var options = new MLaunchOption
         {
             Session = session,
-            MaximumRamMb = Math.Clamp(ramMb, 1024, 16384),
-            MinimumRamMb = 512
+            MaximumRamMb = ramMb,
+            MinimumRamMb = Math.Min(512, ramMb),
+            ExtraJvmArguments = cpuThreads > 0
+                ? new[] { new MArgument($"-XX:ActiveProcessorCount={cpuThreads}") }
+                : Array.Empty<MArgument>()
         };
 
         var process = await launcher.BuildProcessAsync(installedVersionId, options, cancellationToken);
         process.StartInfo.UseShellExecute = true;
         if (!process.Start())
             throw new InvalidOperationException("Windows could not start Minecraft.");
+
+        return process;
     }
 
     public static string GetModsDirectory(string instancePath)
@@ -90,7 +121,7 @@ public sealed class MinecraftService
     private static void ValidateVersion(string version)
     {
         if (string.IsNullOrWhiteSpace(version) || version.Length > 32 ||
-            version.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_')))
+            version.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_' or 'w')))
         {
             throw new ArgumentException("Enter a valid Minecraft version, such as 1.21.11.");
         }

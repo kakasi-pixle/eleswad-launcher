@@ -21,8 +21,23 @@ public static class AppPaths
             Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();
 
         if (string.IsNullOrWhiteSpace(safeName))
-            throw new InvalidOperationException("اسم النسخة غير صالح.");
+            throw new InvalidOperationException("Instance name is invalid.");
 
         return Path.Combine(Instances, safeName);
+    }
+
+    public static void EnsureInstanceFolders(string instancePath)
+    {
+        // Each instance is isolated: its worlds, mods, configs and game files are separate.
+        string[] folders =
+        [
+            "assets", "backups", "config", "crash-reports", "data", "downloads",
+            "libraries", "logs", "mods", "resourcepacks", "saves", "screenshots",
+            "shaderpacks", "versions"
+        ];
+
+        Directory.CreateDirectory(instancePath);
+        foreach (var folder in folders)
+            Directory.CreateDirectory(Path.Combine(instancePath, folder));
     }
 }
