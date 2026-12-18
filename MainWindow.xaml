@@ -85,6 +85,7 @@
                     <Button x:Name="LaunchButton" Content="▶  Enter Game" Click="Launch_Click" Background="#248A62" Padding="24,10" />
                     <Button Content="Back up worlds" Click="BackupWorlds_Click" />
                     <Button Content="Open game folder" Click="OpenGameFolder_Click" />
+                    <Button x:Name="InstallVisualToolsButton" Content="Install in-game tools" Click="InstallVisualTools_Click" Background="#3A526F" />
                 </WrapPanel>
                 <StackPanel Grid.Row="4">
                     <DockPanel>
@@ -97,6 +98,6 @@
             </Grid>
         </Border>
 
-        <TextBlock Grid.Row="6" Text="Single launcher · Verified Microsoft account required for online-mode servers and Realms." Foreground="#718096" FontSize="10" />
+        <TextBlock Grid.Row="6" Text="Minecraft graphics, chat and controls stay under your control inside the game. In-game tools are available for Fabric 1.21.11." Foreground="#718096" FontSize="10" />
     </Grid>
 </Window>

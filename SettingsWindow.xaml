@@ -2,20 +2,16 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Eleswad Launcher Settings"
-        Height="430" Width="540"
+        Height="330" Width="540"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
         Background="#101925" Foreground="#F3F5F8">
     <Grid Margin="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="12" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="12" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="18" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="12" />
+            <RowDefinition Height="14" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
@@ -36,14 +32,10 @@
                 <TextBox x:Name="CpuThreadsTextBox" Margin="0,6,0,0" />
             </StackPanel>
         </Grid>
-        <TextBlock Grid.Row="4" Text="RAM must be between 540 and 8192 MB. The CPU limit only changes the processor count visible to Java and may not increase FPS." TextWrapping="Wrap" Foreground="#9AA8BA" FontSize="11" />
-        <TextBlock Grid.Row="6" Text="OPTIONAL IN-GAME SETTINGS" Foreground="#9AA8BA" FontSize="10" FontWeight="Bold" />
-        <StackPanel Grid.Row="8">
-            <CheckBox x:Name="LowGraphicsCheckBox" Content="Low graphics: 2-chunk render target, fast graphics, minimal particles, clouds off, reduced entity distance" Foreground="#F3F5F8" Margin="0,0,0,10" />
-            <CheckBox x:Name="HideChatCheckBox" Content="Hide chat in the client UI" Foreground="#F3F5F8" />
-        </StackPanel>
-        <TextBlock Grid.Row="9" Text="The low-graphics preset is off by default. Original option values are saved and restored when you turn it off. Minecraft may enforce its own minimum render distance. Hiding chat does not stop network packets from arriving." TextWrapping="Wrap" Foreground="#9AA8BA" FontSize="11" VerticalAlignment="Top" />
-        <StackPanel Grid.Row="10" Orientation="Horizontal" HorizontalAlignment="Right">
+        <TextBlock Grid.Row="4"
+                   Text="This window only controls Java memory and the optional CPU thread limit. Graphics, particles, entity visibility, chat and key bindings are controlled from inside Minecraft. The launcher does not turn them on automatically."
+                   TextWrapping="Wrap" Foreground="#9AA8BA" FontSize="11" />
+        <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="Cancel" Click="Cancel_Click" />
             <Button Content="Save" Click="Save_Click" Background="#5E49D8" />
         </StackPanel>

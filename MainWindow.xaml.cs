@@ -11,6 +11,7 @@ public partial class MainWindow : Window
 {
     private readonly SettingsStore _settingsStore = new();
     private readonly MinecraftService _minecraft = new();
+    private readonly ModrinthToolsService _visualTools = new();
     private LauncherSettings _settings = new();
     private MSession? _session;
     private bool _isBusy;
@@ -64,8 +65,6 @@ public partial class MainWindow : Window
 
         _settings.RamMb = dialog.Settings.RamMb;
         _settings.CpuThreads = dialog.Settings.CpuThreads;
-        _settings.LowGraphics = dialog.Settings.LowGraphics;
-        _settings.HideChat = dialog.Settings.HideChat;
         _settingsStore.Save(_settings);
         Log("Launcher settings saved.");
     }
@@ -116,6 +115,49 @@ public partial class MainWindow : Window
         finally
         {
             _loadingVersions = false;
+        }
+    }
+
+
+    private async void InstallVisualTools_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isBusy)
+            return;
+
+        try
+        {
+            SaveCurrentProfile();
+            SetBusy(true, "Checking in-game tools for this Fabric version...");
+
+            var progress = new Progress<string>(message =>
+            {
+                StatusText.Text = message;
+                Log(message);
+            });
+
+            var results = await _visualTools.InstallAsync(
+                AppPaths.GamePath,
+                _settings.MinecraftVersion,
+                _settings.Loader,
+                progress);
+
+            foreach (var result in results)
+                Log(result);
+
+            SetStatus("In-game tools checked");
+            MessageBox.Show(
+                string.Join(Environment.NewLine, results),
+                "In-game tools",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            ShowError("Could not install in-game tools", ex);
+        }
+        finally
+        {
+            SetBusy(false);
         }
     }
 
@@ -206,10 +248,10 @@ public partial class MainWindow : Window
                 }
             }
 
-            GameSettingsService.ApplyClientOptions(
-                AppPaths.GamePath,
-                _settings.LowGraphics,
-                _settings.HideChat);
+            // Restore any overrides from older launcher builds once. From now on, the
+            // launcher leaves Minecraft video, chat and control options untouched.
+            GameSettingsService.ApplyClientOptions(AppPaths.GamePath, lowGraphics: false, hideChat: false);
+            Log("Minecraft video, chat and control settings are managed inside the game.");
 
             SetBusy(true, "Starting Minecraft...");
             var startedAt = DateTime.Now;
@@ -330,6 +372,7 @@ public partial class MainWindow : Window
         _isBusy = busy;
         InstallButton.IsEnabled = !busy;
         LaunchButton.IsEnabled = !busy;
+        InstallVisualToolsButton.IsEnabled = !busy;
         SettingsButton.IsEnabled = !busy;
         SignInButton.IsEnabled = !busy;
         VersionBox.IsEnabled = !busy;

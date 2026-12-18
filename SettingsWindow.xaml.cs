@@ -16,16 +16,12 @@ public partial class SettingsWindow : Window
             Loader = current.Loader,
             RamMb = current.RamMb,
             CpuThreads = current.CpuThreads,
-            LowGraphics = current.LowGraphics,
-            HideChat = current.HideChat,
             InstalledVersionId = current.InstalledVersionId,
             InstalledLoader = current.InstalledLoader
         };
 
         RamTextBox.Text = Settings.RamMb.ToString();
         CpuThreadsTextBox.Text = Settings.CpuThreads.ToString();
-        LowGraphicsCheckBox.IsChecked = Settings.LowGraphics;
-        HideChatCheckBox.IsChecked = Settings.HideChat;
     }
 
     private void Save_Click(object sender, RoutedEventArgs e)
@@ -47,8 +43,6 @@ public partial class SettingsWindow : Window
 
         Settings.RamMb = ram;
         Settings.CpuThreads = threads;
-        Settings.LowGraphics = LowGraphicsCheckBox.IsChecked == true;
-        Settings.HideChat = HideChatCheckBox.IsChecked == true;
         DialogResult = true;
     }
 

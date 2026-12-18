@@ -2,36 +2,43 @@
 
 A lightweight Windows Minecraft: Java Edition launcher built with C# / WPF and CmlLib.Core.
 
-## Current design
+## Launcher
 
-This is a single-game launcher. It does not create multiple instances or multi-window sessions.
-
+- One shared game directory.
 - Official Microsoft sign-in for Minecraft: Java Edition accounts.
 - Vanilla and Fabric version selection.
-- Fabric 1.21.11 is placed first and recommended when Fabric reports it as supported.
-- RAM from 540 to 8192 MB, configurable in Settings.
-- Optional Java processor-count limit; 0 means automatic.
-- Optional low-graphics and hidden-chat settings; disabled by default.
-- A single game directory with mods, config, saves, backups, versions, libraries, assets, downloads, data, logs, crash reports, resource packs and the server resource-pack cache.
-- A first-pass Fabric JAR check for invalid metadata, missing required mod IDs, duplicate IDs and declared mod conflicts.
+- Fabric 1.21.11 is recommended when Fabric reports it as supported.
+- RAM from 540 to 8192 MB and optional Java processor-count limit.
 - Timestamped world backups.
-- Reuses downloaded game files and the game's server resource-pack cache.
-- Standalone Windows x64 publish through GitHub Actions.
+- Crash-report and first-pass Fabric mod diagnostics.
+- Standalone Windows x64 build through GitHub Actions.
 
-## Authentication
+## Normal Minecraft settings
 
-This launcher uses official Microsoft authentication. The signed-in account must own Minecraft: Java Edition. It does not implement fake/cracked identities or bypass account ownership. Online-mode servers and Minecraft Realms require a verified account.
+The launcher does not apply a low-graphics preset or hide chat. It leaves video, chat, particles, entity distance and key bindings under Minecraft's own menus. If an older launcher build previously forced settings, the next launch restores the saved original values once.
 
-## Performance notes
+Change settings inside Minecraft:
+- Options → Video Settings: graphics quality, render distance, simulation distance, particles, clouds, entity distance and related options.
+- Options → Chat Settings: chat visibility.
+- Options → Controls: key bindings.
 
-- Normal game settings remain unchanged until a performance option is enabled.
-- The low-graphics preset writes a 2-chunk render-distance target, a low simulation distance, fast graphics, minimal particles, hidden clouds, reduced entity distance and no entity shadows. Minecraft may enforce version-specific minimums.
-- The launcher does not claim to load only the block under the player's feet: Minecraft needs surrounding chunks for rendering and game simulation.
-- The hidden-chat option hides chat in the client UI, but does not stop the server from sending chat packets.
-- The entity-distance setting reduces entity rendering distance; it does not make every player invisible.
-- Java's processor-count limit changes the CPU count visible to the JVM. It is not guaranteed to improve FPS.
-- The mod check catches several common metadata problems, but it cannot prove full compatibility for every mod and version.
-- Minecraft can close for reasons other than mods, including Java, graphics drivers, memory limits, or game bugs. When a crash report exists, the launcher displays its location.
+## Optional in-game visibility tools
+
+For Minecraft **1.21.11 + Fabric**, choose **Install in-game tools** in the launcher. The launcher retrieves the latest stable compatible releases directly from their Modrinth project endpoints:
+
+- Fabric API and Mod Menu.
+- Player Visibility: local client-side controls for hiding players/entities, shadows, hitboxes, fire and nametags. The mod's in-game key is V; its configuration commands begin with `/visibility config`.
+- Item Render Toggle: toggles rendering of dropped items. Default behavior is to show them; its key is I and can be rebound in Options → Controls.
+
+These tools do not delete entities or items and do not change what other players see. All the visual hiding controls remain disabled until you enable them in Minecraft. The add-on installer is currently limited to the verified 1.21.11 Fabric releases; other game versions are left untouched.
+
+## Limits
+
+- Hiding chat in Minecraft only hides the local HUD. It does not prevent chat packets from reaching the client; a client-only toggle cannot guarantee that network data is not received.
+- Hiding other players is local rendering only; it does not make your own character invisible to the server or to other players.
+- Client-side visual hiding can be disallowed by some multiplayer server rules. Check the server's rules.
+- The mod checker identifies common malformed JARs, duplicate IDs, missing required IDs and declared conflicts. It cannot prove every mod combination is compatible or predict every runtime crash. Fabric Loader performs additional dependency checks when the game starts.
+- The launcher uses official Microsoft authentication for accounts that own Minecraft: Java Edition. It does not create fake identities or bypass account ownership checks for servers.
 
 ## Build
 
