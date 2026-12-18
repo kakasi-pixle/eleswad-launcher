@@ -22,25 +22,12 @@ jobs:
           dotnet-version: 8.0.x
 
       - name: Restore dependencies
-        shell: pwsh
-        run: |
-          dotnet restore .\EleswadLauncher.csproj *> restore.log
-          $code = $LASTEXITCODE
-          Get-Content restore.log
-          if ($code -ne 0) { exit $code }
+        run: dotnet restore .\EleswadLauncher.csproj
 
       - name: Publish standalone EXE
-        id: publish
-        shell: pwsh
-        run: |
-          dotnet publish .\EleswadLauncher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o .\publish *> publish.log
-          $code = $LASTEXITCODE
-          Get-Content publish.log
-          "exit_code=$code" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          if ($code -ne 0) { exit $code }
+        run: dotnet publish .\EleswadLauncher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o .\publish
 
       - name: Verify output
-        if: steps.publish.outputs.exit_code == '0'
         shell: pwsh
         run: |
           if (!(Test-Path .\publish\EleswadLauncher.exe)) {
@@ -49,21 +36,9 @@ jobs:
           Get-Item .\publish\EleswadLauncher.exe | Select-Object Name, Length
 
       - name: Upload Windows EXE
-        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: EleswadLauncher-Windows-x64
           path: .\publish\EleswadLauncher.exe
           if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload build diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: EleswadLauncher-Build-Logs
-          path: |
-            restore.log
-            publish.log
-          if-no-files-found: warn
           retention-days: 14

@@ -1,38 +1,45 @@
 # Eleswad Launcher
 
-A Windows Minecraft: Java Edition launcher built with C# / WPF and CmlLib.Core.
+A lightweight Windows Minecraft: Java Edition launcher built with C# / WPF and CmlLib.Core.
 
-## Current foundation
+## Current design
 
-- Official Microsoft sign-in for accounts that own Minecraft: Java Edition.
-- Separate instances with isolated versions, libraries, assets, mods, config, saves, logs, crash-reports, downloads, data, and backups folders.
-- Vanilla version choices from the Minecraft version manifest.
-- Fabric-supported Minecraft version choices, with 1.21.11 shown as the recommended profile when available.
-- Per-instance RAM setting from 540 to 8192 MB.
+This is a single-game launcher. It does not create multiple instances or multi-window sessions.
+
+- Offline player name configured in Settings.
+- A local offline session is used for the player name.
+- Vanilla and Fabric version selection.
+- Fabric 1.21.11 is placed first and recommended when Fabric reports it as supported.
+- RAM can be entered from 540 to 8192 MB.
 - Optional Java processor-count limit; 0 means automatic.
-- Optional low-graphics settings and hidden in-game chat; both are off by default.
-- Fabric JAR metadata preflight checks and crash-report location detection.
-- World backups to timestamped ZIP archives.
-- Standalone Windows x64 build through GitHub Actions.
+- Optional low-graphics and hidden-chat settings; disabled by default.
+- A single game directory with mods, config, saves, backups, versions, libraries, assets, downloads, data, logs, crash reports, resource packs and the server resource-pack cache.
+- A first-pass Fabric JAR check for invalid metadata, missing required mod IDs, duplicate IDs and declared mod conflicts.
+- Timestamped world backups.
+- Reuses downloaded game files and the game's server resource-pack cache.
+- Standalone Windows x64 publish through GitHub Actions.
 
-## Authentication and server compatibility
+## Offline account limitations
 
-The current build uses official Microsoft authentication and expects the signed-in account to own Minecraft: Java Edition. It does not bypass account ownership or authentication. Online-mode servers and Realms require a verified account.
+The offline name is not a verified Minecraft identity. It is intended for single-player and servers configured to allow offline-mode sessions. It cannot authenticate to online-mode servers or Minecraft Realms. It does not impersonate a verified account or bypass server authentication.
+
+## Performance notes
+
+- Normal game settings remain unchanged until a performance option is enabled.
+- The low-graphics preset writes a 2-chunk render-distance target, a low simulation distance, fast graphics, minimal particles, hidden clouds, reduced entity distance and no entity shadows. Minecraft may enforce version-specific minimums.
+- The launcher does not claim to load only the block under the player's feet: Minecraft needs surrounding chunks for rendering and game simulation.
+- The hidden-chat option hides chat in the client UI, but does not stop the server from sending chat packets.
+- The entity-distance setting reduces entity rendering distance; it does not make every player invisible.
+- Java's processor-count limit changes the CPU count visible to the JVM. It is not guaranteed to improve FPS.
+- The mod check catches several common metadata problems, but it cannot prove full compatibility for every mod and version.
+- Minecraft can close for reasons other than mods, including Java, graphics drivers, memory limits, or game bugs. When a crash report exists, the launcher displays its location.
 
 ## Build
 
-Every push to main starts the Windows build workflow. When it succeeds, download the EleswadLauncher-Windows-x64 artifact from the Actions run.
+Pushes to main run the Windows build workflow. A successful run publishes EleswadLauncher-Windows-x64 as an artifact.
 
-For a local build on Windows with .NET 8 SDK installed, run build.ps1.
+For a local build on Windows with .NET 8 SDK, run build.ps1.
 
 Output: publish/EleswadLauncher.exe
-
-## Notes on performance and reliability
-
-- The launcher does not change performance-related game settings unless the relevant checkbox is enabled.
-- The low-graphics preset writes conservative client options including a 2-chunk render-distance target; exact minimum values can vary by Minecraft version.
-- Java's processor-count setting controls the number of processors visible to the JVM. It is not a promise that Minecraft will run faster.
-- Mod preflight checks catch malformed JARs, missing Fabric metadata, and duplicate Fabric mod IDs. They cannot prove every mod is compatible with every game/loader version.
-- A crash can be caused by mods, Java, drivers, memory, or the game itself. The launcher reports a crash file when Minecraft creates one instead of claiming every crash is a mod fault.
 
 This is an independent community project and is not affiliated with Mojang or Microsoft.
